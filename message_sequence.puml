@@ -1,0 +1,177 @@
+@startuml Message Sequence & Timing Diagram
+
+' Define participants
+actor "User/Environment" as env
+participant "Node[0]\nTxc7App" as app0
+participant "Node[0]\nPSNL" as psnl0
+participant "Node[1]\nPSNL" as psnl1
+participant "Node[1]\nTxc7App" as app1
+participant "Node[3]\nPSNL" as psnl3
+participant "Node[3]\nTxc7App" as app3
+participant "Node[4]\nPSNL" as psnl4
+participant "Node[4]\nTxc7App" as app4
+
+' Timeline starts at t=0
+title OMNeT++ Network Simulation - Detailed Message Sequence
+
+' Initialization phase
+== Initialization ==
+env -> app0 : initialize()
+activate app0
+app0 -> app0 : Create sendTimer & replyTimer
+app0 -> app0 : Set isInitiator=true, destAddress=4
+app0 -> app0 : Schedule sendTimer at t=5.0s
+app0 -> env : Initialization complete
+deactivate app0
+
+env -> app4 : initialize()  
+activate app4
+app4 -> app4 : Create sendTimer & replyTimer
+app4 -> app4 : Set isInitiator=false
+app4 -> env : Initialization complete
+deactivate app4
+
+' Main simulation starts at t=5s
+== Message Generation Phase ==
+note over app0 : t=5.0s - sendTimer fires
+app0 -> app0 : sendTimer fired
+activate app0
+app0 -> app0 : makeData(src=0, dest=4, name="data")
+app0 -> app0 : msgCounter++ (now 1)
+app0 -> psnl0 : Send data message (msg#1: 0->4)
+activate psnl0
+psnl0 -> psnl0 : Check dest=4 != myAddr=0
+psnl0 -> psnl0 : forwardCount++ (now 1)
+psnl0 -> psnl1 : Forward message (msg#1: 0->4)
+deactivate psnl0
+deactivate app0
+
+' Node[1] receives and forwards
+psnl1 -> psnl1 : Message received from netIn
+activate psnl1
+psnl1 -> psnl1 : Check dest=4 != myAddr=1
+psnl1 -> psnl1 : forwardCount++ (now 1)
+psnl1 -> psnl3 : Forward message (msg#1: 0->4)
+deactivate psnl1
+
+' Node[3] receives and forwards  
+psnl3 -> psnl3 : Message received from netIn
+activate psnl3
+psnl3 -> psnl3 : Check dest=4 != myAddr=3
+psnl3 -> psnl3 : forwardCount++ (now 1)
+psnl3 -> psnl4 : Forward message (msg#1: 0->4)
+deactivate psnl3
+
+' Destination receives message
+psnl4 -> psnl4 : Message received from netIn
+activate psnl4
+psnl4 -> psnl4 : Check dest=4 == myAddr=4 ✓
+psnl4 -> psnl4 : deliverCount++ (now 1)
+psnl4 -> app4 : Deliver to APP layer
+activate app4
+app4 -> app4 : Process received message (msg#1 from 0)
+app4 -> app4 : Calculate reply delay: exponential(3s)
+note over app4 : Schedule replyTimer for t=current+3s
+app4 -> app4 : replyTimer.setContextPointer(replyMsg)
+app4 -> app4 : scheduleAt(simTime()+delay, replyTimer)
+deactivate app4
+deactivate psnl4
+
+' Continuous message generation from initiator
+note over app0 : t=5.0s + exponential(3s) - next sendTimer
+app0 -> app0 : sendTimer fired again
+activate app0
+app0 -> app0 : makeData(src=0, dest=4, name="data")
+app0 -> app0 : msgCounter++ (now 2)
+app0 -> psnl0 : Send data message (msg#2: 0->4)
+deactivate app0
+
+' Reply generation at destination
+note over app4 : t=simTime+3s - replyTimer fires
+app4 -> app4 : replyTimer fired
+activate app4
+app4 -> app4 : Get context pointer (reply message)
+app4 -> psnl4 : Send reply (reply#1: 4->0)
+activate psnl4
+psnl4 -> psnl4 : Check dest=0 != myAddr=4
+psnl4 -> psnl4 : forwardCount++ (now 1)
+psnl4 -> psnl3 : Forward reply (reply#1: 4->0)
+deactivate psnl4
+deactivate app4
+
+' Reply routing back to initiator
+psnl3 -> psnl3 : Reply received
+activate psnl3
+psnl3 -> psnl3 : Check dest=0 != myAddr=3
+psnl3 -> psnl3 : forwardCount++ (now 2)
+psnl3 -> psnl1 : Forward reply (reply#1: 4->0)
+deactivate psnl3
+
+psnl1 -> psnl1 : Reply received
+activate psnl1
+psnl1 -> psnl1 : Check dest=0 != myAddr=1
+psnl1 -> psnl1 : forwardCount++ (now 2)
+psnl1 -> psnl0 : Forward reply (reply#1: 4->0)
+deactivate psnl1
+
+' Final delivery to initiator
+psnl0 -> psnl0 : Reply received
+activate psnl0
+psnl0 -> psnl0 : Check dest=0 == myAddr=0 ✓
+psnl0 -> psnl0 : deliverCount++ (now 1)
+psnl0 -> app0 : Deliver reply to APP
+activate app0
+app0 -> app0 : Process reply (reply#1 from 4)
+app0 -> app0 : Update statistics
+app0 -> env : Reply processed successfully
+deactivate app0
+deactivate psnl0
+
+' Timer conflict scenario
+note over app4 : New message arrives before replyTimer fires
+app4 -> app4 : New data message received
+activate app4
+app4 -> app4 : Check if replyTimer is scheduled
+app4 -> app4 : Cancel existing replyTimer
+app4 -> psnl4 : Send pending reply immediately
+activate psnl4
+psnl4 -> psnl4 : Process immediate reply
+psnl4 -> psnl3 : Forward immediate reply
+deactivate psnl4
+app4 -> app4 : Schedule new replyTimer for current message
+deactivate app4
+
+' Simulation statistics at finish
+== Simulation Finish ==
+env -> app0 : finish()
+activate app0
+app0 -> app0 : Log final statistics
+app0 -> env : APP[0] sent X messages
+app0 -> app0 : Clean up pending replies
+deactivate app0
+
+env -> psnl0 : finish()
+activate psnl0
+psnl0 -> psnl0 : Log forwarding statistics
+psnl0 -> env : PSNL[0] forwarded X, delivered Y
+psnl0 -> psnl0 : Final cleanup
+deactivate psnl0
+
+' Key timing annotations
+note over app0 : Message Generation Pattern:
+note over app0 : t=5s, 5s+exp(3s), 5s+2*exp(3s), ...
+note over app4 : Reply Generation Pattern:
+note over app4 : arrival_time + exp(3s) delay
+
+' Statistics summary
+note over app0 : Application Layer Statistics:
+note over app0 : - msgCounter: total messages sent
+note over app0 : - Timer states and scheduling
+note over app0 : - Message generation rate
+
+note over psnl0 : Network Layer Statistics:
+note over psnl0 : - forwardCount: packets forwarded
+note over psnl0 : - deliverCount: packets delivered locally
+note over psnl0 : - Routing efficiency metrics
+
+@enduml

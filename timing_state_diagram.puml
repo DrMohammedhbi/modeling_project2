@@ -1,0 +1,138 @@
+@startuml Timing & State Diagram
+
+title OMNeT++ Network Simulation - Timing & State Analysis
+
+' Define the timeline and states
+concise "Node[0] Txc7App" as app0
+concise "Node[0] PSNL" as psnl0
+concise "Node[1] PSNL" as psnl1
+concise "Node[3] PSNL" as psnl3
+concise "Node[4] PSNL" as psnl4
+concise "Node[4] Txc7App" as app4
+
+' Initial state
+@0
+app0 is Idle
+psnl0 is Idle
+psnl1 is Idle
+psnl3 is Idle
+psnl4 is Idle
+app4 is Idle
+
+' Initialization phase
+@+1
+app0 is Initializing
+app4 is Initializing
+
+@+2
+app0 is Ready
+app4 is Ready
+
+' Main simulation starts at t=5s
+@+5
+app0 is "Scheduling sendTimer"
+app0 -> "Waiting for Timer"
+
+@+6
+app0 is "Timer Fired!"
+app0 -> "Sending Message"
+psnl0 is "Processing"
+
+@+7
+app0 is "Waiting for Timer"
+app0 -> "Scheduling Next"
+psnl0 is "Forwarding"
+psnl1 is "Processing"
+
+@+8
+app0 is "Waiting for Timer"
+psnl0 is "Idle"
+psnl1 is "Forwarding"
+psnl3 is "Processing"
+
+@+9
+psnl1 is "Idle"
+psnl3 is "Forwarding"
+psnl4 is "Processing"
+
+@+10
+psnl3 is "Idle"
+psnl4 is "Delivering"
+app4 is "Message Received"
+
+@+11
+psnl4 is "Idle"
+app4 is "Scheduling Reply"
+app4 -> "Waiting for Reply Timer"
+
+' Message continues to be generated
+@+12
+app0 is "Timer Fired!"
+app0 -> "Sending Message"
+psnl0 is "Processing"
+app4 is "Waiting for Reply Timer"
+
+@+13
+app0 is "Waiting for Timer"
+app0 -> "Scheduling Next"
+psnl0 is "Forwarding"
+psnl1 is "Processing"
+app4 is "Waiting for Reply Timer"
+
+@+14
+app0 is "Waiting for Timer"
+psnl0 is "Idle"
+psnl1 is "Forwarding"
+psnl3 is "Processing"
+app4 is "Waiting for Reply Timer"
+
+' Reply timer fires (assuming 3s delay)
+@+15
+app4 is "Reply Timer Fired!"
+app4 -> "Sending Reply"
+psnl4 is "Processing"
+
+@+16
+app4 is "Idle"
+psnl4 is "Forwarding"
+psnl3 is "Processing"
+
+@+17
+psnl4 is "Idle"
+psnl3 is "Forwarding"
+psnl1 is "Processing"
+
+@+18
+psnl3 is "Idle"
+psnl1 is "Forwarding"
+psnl0 is "Processing"
+
+@+19
+psnl1 is "Idle"
+psnl0 is "Delivering"
+app0 is "Reply Received"
+
+@+20
+psnl0 is "Idle"
+app0 is "Processing Reply"
+app0 -> "Updating Stats"
+
+@+21
+app0 is "Waiting for Timer"
+
+' Continue simulation until finish
+@+25
+app0 is "Finish Called"
+app0 -> "Logging Stats"
+app4 is "Finish Called"
+app4 -> "Logging Stats"
+
+@+26
+app0 is "Cleaning Up"
+app4 is "Cleaning Up"
+
+@+27
+app0 is "Finished"
+app4 is "Finished"
+
+@enduml

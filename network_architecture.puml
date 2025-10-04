@@ -1,0 +1,205 @@
+@startuml Network Architecture & Message Flow
+
+' Define the main components and their relationships
+title OMNeT++ Network Routing Simulation - Architecture & Flow
+
+package "Network Node Architecture" {
+    
+    class Txc7App {
+        - cMessage* sendTimer
+        - cMessage* replyTimer  
+        - int msgCounter
+        + initialize()
+        + makeData(src, dest, name)
+        + handleMessage(msg)
+        + refreshDisplay()
+        + finish()
+    }
+    
+    class PSNL {
+        - int address
+        - int forwardCount
+        - int deliverCount
+        + initialize()
+        + handleMessage(msg)
+        + refreshDisplay()
+        + finish()
+    }
+    
+    ' Application Layer Components
+    package "Application Layer (Txc7App)" {
+        component "Message Generator" as msgGen
+        component "Timer Manager" as timerMgr
+        component "Reply Handler" as replyHnd
+        component "Statistics Tracker" as statsTrk
+    }
+    
+    ' Network Layer Components  
+    package "Network Layer (PSNL)" {
+        component "Address Checker" as addrChk
+        component "Packet Forwarder" as pktFwd
+        component "Delivery Handler" as delHnd
+        component "Route Logger" as routeLog
+    }
+}
+
+' Define the network topology structure
+package "Network Topology" {
+    
+    node "Node[0]\n(Initiator)" as node0 {
+        component "Txc7App[0]" as app0
+        component "PSNL[0]" as psnl0
+    }
+    
+    node "Node[1]" as node1 {
+        component "Txc7App[1]" as app1
+        component "PSNL[1]" as psnl1
+    }
+    
+    node "Node[2]" as node2 {
+        component "Txc7App[2]" as app2
+        component "PSNL[2]" as psnl2
+    }
+    
+    node "Node[3]" as node3 {
+        component "Txc7App[3]" as app3
+        component "PSNL[3]" as psnl3
+    }
+    
+    node "Node[4]\n(Destination)" as node4 {
+        component "Txc7App[4]" as app4
+        component "PSNL[4]" as psnl4
+    }
+}
+
+' Define message types and data structures
+package "Message Types" {
+    
+    class "cMessage" as baseMsg {
+        + par("src"): long
+        + par("dest"): long  
+        + par("msgId"): long
+        + name: string
+    }
+    
+    class "Data Message" as dataMsg {
+        + src: int
+        + dest: int
+        + msgId: int
+        + name: "data"
+    }
+    
+    class "Reply Message" as replyMsg {
+        + src: int
+        + dest: int  
+        + msgId: int
+        + name: "reply"
+    }
+    
+    class "Timer Message" as timerMsg {
+        + type: string ("sendTimer" | "replyTimer")
+        + context: cMessage*
+    }
+}
+
+' Define the message flow sequence
+package "Message Flow Sequence" {
+    
+    ' Main message flow from initiator to destination
+    node0 -> node1 : "1. Initial Data Message"
+    node1 -> node3 : "2. Forwarded Message" 
+    node3 -> node4 : "3. Delivered to Destination"
+    
+    ' Reply flow back to initiator
+    node4 -> node3 : "4. Reply Message"
+    node3 -> node1 : "5. Forwarded Reply"
+    node1 -> node0 : "6. Reply Delivered"
+    
+    ' Timer events
+    node0 -> node0 : "sendTimer Event"
+    node4 -> node4 : "replyTimer Event"
+}
+
+' Define detailed flow within a single node
+package "Internal Node Flow" {
+    
+    ' Application Layer internal flow
+    app0 --> msgGen : "Generate Message"
+    msgGen --> timerMgr : "Schedule sendTimer"
+    timerMgr --> msgGen : "Timer Fired"
+    msgGen --> app0 : "Send to PSNL"
+    
+    app0 --> replyHnd : "Message Received"
+    replyHnd --> timerMgr : "Schedule replyTimer"  
+    timerMgr --> replyHnd : "Reply Timer Fired"
+    replyHnd --> app0 : "Send Reply to PSNL"
+    
+    ' Network Layer internal flow
+    psnl0 --> addrChk : "Check Destination"
+    addrChk --> delHnd : "If Local Address"
+    addrChk --> pktFwd : "If Different Address"
+    delHnd --> app0 : "Deliver to Application"
+    pktFwd --> psnl0 : "Forward to Next Hop"
+    
+    ' Statistics tracking
+    app0 --> statsTrk : "Update Counters"
+    psnl0 --> routeLog : "Log Forward/Delivery"
+}
+
+' Configuration parameters
+package "Configuration Parameters" {
+    
+    note right of node0
+        **Node[0] Configuration:**
+        - address = 0
+        - isInitiator = true  
+        - destAddress = 4
+        - delayTime = exponential(3s)
+    end note
+    
+    note right of node4
+        **Node[4] Configuration:**
+        - address = 4
+        - isInitiator = false
+        - Handles incoming messages
+        - Sends delayed replies
+    end note
+}
+
+' Statistics and monitoring
+package "Statistics & Monitoring" {
+    
+    note bottom of app0
+        **Application Layer Stats:**
+        - msgCounter: total messages sent
+        - sendTimer/replyTimer states
+        - Message generation rate
+    end note
+    
+    note bottom of psnl0  
+        **Network Layer Stats:**
+        - forwardCount: packets forwarded
+        - deliverCount: packets delivered locally
+        - Routing efficiency metrics
+    end note
+}
+
+' Key implementation details
+note right of Txc7App
+    **Txc7App Key Features:**
+    - Continuous message generation
+    - Exponential delay distribution
+    - Timer conflict resolution
+    - Delayed reply mechanism
+    - Statistics tracking
+end note
+
+note right of PSNL
+    **PSNL Key Features:**
+    - Destination address checking
+    - Local delivery vs forwarding
+    - Statistics collection
+    - Simple routing logic
+end note
+
+@enduml

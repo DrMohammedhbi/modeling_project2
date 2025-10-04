@@ -1,0 +1,194 @@
+@startuml Class Structure & Implementation
+
+title OMNeT++ Network Simulation - Class Structure & Implementation
+
+' Base class hierarchy
+class "cSimpleModule" as cSimpleModule {
+    + initialize()
+    + handleMessage(msg)
+    + finish()
+    + refreshDisplay()
+}
+
+' Txc7App class - Application Layer
+class "Txc7App" as Txc7App {
+    ' Member variables
+    - cMessage* sendTimer
+    - cMessage* replyTimer
+    - int msgCounter
+    
+    ' Public methods
+    + initialize() : void
+    + handleMessage(cMessage* msg) : void
+    + refreshDisplay() : void
+    + finish() : void
+    + ~Txc7App()
+    
+    ' Private methods
+    # makeData(int src, int dest, const char* name) : cMessage*
+}
+
+' PSNL class - Network Layer  
+class "PSNL" as PSNL {
+    ' Member variables
+    - int address
+    - int forwardCount
+    - int deliverCount
+    
+    ' Public methods
+    + initialize() : void
+    + handleMessage(cMessage* msg) : void
+    + refreshDisplay() : void
+    + finish() : void
+}
+
+' Message classes
+class "cMessage" as cMessage {
+    + par(name) : cPar&
+    + getArrivalGate() : cGate*
+    + getName() : const char*
+    + setContextPointer(ptr) : void
+    + getContextPointer() : void*
+    + isScheduled() : bool
+    + cancelEvent() : void
+}
+
+class "cGate" as cGate {
+    + isName(name) : bool
+    + getName() : const char*
+}
+
+' Timer management
+class "cMessage" as Timer {
+    + scheduleAt(simtime_t t, msg) : void
+    + cancelEvent(msg) : void
+    + isScheduled() : bool
+}
+
+' Configuration parameters structure
+class "Configuration" as Config {
+    + address : int
+    + isInitiator : bool
+    + destAddress : int
+    + delayTime : simtime_t
+}
+
+' Statistics tracking
+class "Statistics" as Stats {
+    + msgCounter : int (Txc7App)
+    + forwardCount : int (PSNL)
+    + deliverCount : int (PSNL)
+    + messagesSent : int
+    + messagesReceived : int
+    + repliesSent : int
+    + repliesReceived : int
+}
+
+' Detailed Txc7App implementation flow
+note right of Txc7App::initialize
+    **Txc7App::initialize() Logic:**
+    1. Create sendTimer and replyTimer
+    2. Initialize msgCounter = 0
+    3. Read parameters: address, isInitiator, destAddress
+    4. If isInitiator: schedule sendTimer at t=5.0s
+    5. Log initialization details
+end note
+
+note right of Txc7App::handleMessage
+    **Txc7App::handleMessage() Logic:**
+    
+    **Case 1: sendTimer fired**
+    - Create new data message
+    - Send to PSNL via "out" gate
+    - Schedule next sendTimer after delayTime
+    
+    **Case 2: replyTimer fired**  
+    - Get context pointer (pending reply)
+    - Send reply to PSNL
+    - Clear context pointer
+    
+    **Case 3: Message from PSNL**
+    - Extract source and destination
+    - Cancel existing replyTimer if scheduled
+    - Send pending reply immediately if exists
+    - Create new reply message
+    - Schedule replyTimer with context pointer
+    - Delete original message
+end note
+
+note right of Txc7App::makeData
+    **Txc7App::makeData() Logic:**
+    1. Create new cMessage with given name
+    2. Add parameters: src, dest, msgId
+    3. Set msgId from msgCounter
+    4. Increment msgCounter
+    5. Return created message
+end note
+
+note right of PSNL::handleMessage
+    **PSNL::handleMessage() Logic:**
+    
+    **Case 1: Message from APP ("fromApp")**
+    - Extract destination address
+    - Increment forwardCount
+    - Send to network via "netOut"
+    
+    **Case 2: Message from Network ("netIn")**
+    - Extract destination address
+    - If dest == myAddress:
+        * Increment deliverCount
+        * Send to APP via "toApp"
+    - Else:
+        * Increment forwardCount  
+        * Send to network via "netOut"
+end note
+
+' Message flow relationships
+Txc7App --> PSNL : sends messages via "out" gate
+PSNL --> Txc7App : delivers messages via "toApp" gate
+PSNL --> PSNL : forwards messages via "netOut" gate
+
+' Timer relationships
+Txc7App --> Timer : scheduleAt(), cancelEvent()
+Timer --> Txc7App : timer fired events
+
+' Configuration relationship
+Txc7App --> Config : reads parameters
+PSNL --> Config : reads parameters
+
+' Statistics relationship
+Txc7App --> Stats : updates msgCounter
+PSNL --> Stats : updates forwardCount, deliverCount
+
+' Inheritance relationships
+Txc7App --|> cSimpleModule : inherits from
+cMessage --|> Timer : used as timer
+PSNL --|> cSimpleModule : inherits from
+
+' Key implementation details
+note bottom of Txc7App
+    **Critical Implementation Details:**
+    - Timer conflict resolution: cancel existing replyTimer
+    - Context pointer management for delayed replies
+    - Memory management: delete consumed messages
+    - Statistics tracking for performance analysis
+end note
+
+note bottom of PSNL
+    **Critical Implementation Details:**
+    - Simple destination-based routing
+    - Statistics collection for forwarding/delivery
+    - No routing tables - broadcast-style forwarding
+    - Address checking for local vs remote delivery
+end note
+
+' Error handling and edge cases
+note bottom of cMessage
+    **Error Handling:**
+    - Check for null pointers
+    - Validate message parameters
+    - Handle timer conflicts gracefully
+    - Memory cleanup in finish()
+end note
+
+@enduml
